@@ -2762,10 +2762,10 @@ do
             GetFunc=function() return featureState().Settings[key] end,
             SetFunc=function(c,v) return featureState().SetWallColor(key,value(c,v)) end})
     end
-    local page={Key="HackMenu",Text="TG @GODXOPGODS MENU",UIKey="Setting_Page_Privacy",Category={
-        {Key="Lunar_ESP_V1",Text="ESP-TG @GODXOPGODS",Stack=V1},
+    local page={Key="HackMenu",Text="TG @BD_SAWON_VIP MENU",UIKey="Setting_Page_Privacy",Category={
+        {Key="Lunar_ESP_V1",Text="ESP-TG @BD_SAWON_VIP",Stack=V1},
         {Key="Lunar_ESP_V2",Text="VIP ESP-TG @GODXOPGODS",Stack=V2},
-        {Key="Lunar_Other",Text="EXTRA VIP FEATURES-TG @GODXOPGODS",Stack=Other}
+        {Key="Lunar_Other",Text="EXTRA VIP FEATURES-TG @BD_SAWON_VIP",Stack=Other}
     }}
 
         return page
