@@ -1137,7 +1137,7 @@ end
 -- Feature rows and option values stay owned by this script.
 local g_masterahsanyt_EnsureHackMenu
 do
-    local VERSION = "LunarSettings.4.7.NativeSocial.Split.R9.FOVVisibility"
+    local VERSION = "LunarSettings.4.7.NativeSocial.Split.MagicOnly.R10"
     local function runtime()
         local state = _G.LunarNativeSettingsRuntime
         if type(state) ~= "table" then state = {}; _G.LunarNativeSettingsRuntime = state end
@@ -1374,7 +1374,6 @@ do
             end,
             SetFunc=function(c,v) return featureState().SetESP(version,key,value(c,v)) end}
     end
-    local Other={}
     -- Verified native settings item contract: absolute Min/Max values, native
     -- key/value callbacks, and expansion events owned by the game's page.
     local function rangeItem(key,label,lo,hi,parent,get,set)
@@ -1386,17 +1385,21 @@ do
                 return true
             end}
     end
-    Other[#Other+1]={Key="LunarMagic",UI=AliasMap.Switcher,Text="Magic bullet",ExpandIndex=0,
-        EventType=F.AimSettingsEventType,EventID=F.AimSettingsEventID,
-        GetFunc=function() return featureState().Settings.MagicEnabled end,
-        SetFunc=function(c,v) featureState().SetMagic(value(c,v));return true end}
-    Other[#Other+1]={Key="LunarMagicFOVVisible",UI=AliasMap.Switcher,Text="Magic Bullet FOV circle",
-        SwitcherText={"ON","OFF"},SwitcherValue={true,false},
-        GetFunc=function() return featureState().Settings.MagicFOVVisible end,
-        SetFunc=function(c,v) featureState().SetMagicFOVVisible(value(c,v));return true end}
-    if sliderReady then
-        Other[#Other+1]=rangeItem("LunarAimCircle","Aim circle",120,240,nil,
-            function() return featureState().Settings.AimCircle end,"SetAimCircle")
+    local function magicRows(prefix)
+        local rows={}
+        rows[#rows+1]={Key=prefix.."Magic",UI=AliasMap.Switcher,Text="Magic bullet",ExpandIndex=0,
+            EventType=F.AimSettingsEventType,EventID=F.AimSettingsEventID,
+            GetFunc=function() return featureState().Settings.MagicEnabled end,
+            SetFunc=function(c,v) featureState().SetMagic(value(c,v));return true end}
+        rows[#rows+1]={Key=prefix.."MagicFOVVisible",UI=AliasMap.Switcher,Text="Magic Bullet FOV circle",
+            SwitcherText={"ON","OFF"},SwitcherValue={true,false},
+            GetFunc=function() return featureState().Settings.MagicFOVVisible end,
+            SetFunc=function(c,v) featureState().SetMagicFOVVisible(value(c,v));return true end}
+        if sliderReady then
+            rows[#rows+1]=rangeItem(prefix.."AimCircle","Aim circle",120,240,nil,
+                function() return featureState().Settings.AimCircle end,"SetAimCircle")
+        end
+        return rows
     end
     -- Each native category owns its own flat option Stack.
     local function buildStack(key, text, rows)
@@ -1408,9 +1411,9 @@ do
         return stack
     end
     local page={Key="LunarESPMenu",Text="",
-        Stack=buildStack("Lunar_ESP_V1_Title", "ESP V1", {})}
+        Stack=buildStack("Lunar_Magic_Title", "Magic Bullet", magicRows("LunarESP"))}
     local otherHack={Key="LunarOtherHackFeatures",Text="",
-        Stack=buildStack("Lunar_Other_Title", "Other Hack Features", Other)}
+        Stack=buildStack("Lunar_Other_Title", "Magic Bullet", magicRows("Lunar"))}
 
         return page, otherHack
     end
@@ -1435,6 +1438,9 @@ do
             state.ESPPage, state.OtherHackCategory = buildPage(F, aliases, sliderReady)
             state.PageBuilds = (state.PageBuilds or 0) + 1
         end
+        -- Always rebuild the magic-only stack so a reloaded script never keeps
+        -- an older cached menu from a previous run in the same game process.
+        state.ESPPage, state.OtherHackCategory = buildPage(F, aliases, sliderReady)
         state.Version, state.Features, state.PageDefine, state.Catalog = VERSION, F, pages, catalog
         state.Alias, state.Switcher, state.Slider = aliases, aliases.Switcher, aliases.Slider
         state.CompactSwitcher, state.Title = compact, aliases.Title
@@ -6444,26 +6450,15 @@ do
         if not F.LastPC or not F.LastPawn then return 0.50 end
         local nextDelay=0.50
         local function due(deadline) nextDelay=math.min(nextDelay,math.max(0.001,(deadline or now)-now)) end
-        local o=_G.g_Botmater_ESPOptions
-        if o.Name or o.Line or o.Health or o.Distance or o.Skeleton or o.EnemyCounter then due(F.V1Due) end
-        if F.Settings.AimEnabled then due(F.AimDue) end
-        if F.Settings.Aim2Enabled then nextDelay=math.min(nextDelay,F.Aim2.NextInterval(now))
-        elseif next(F.Aim2.Records) then due(F.Aim2RestoreDue) end
-        nextDelay=math.min(nextDelay,F.CircleHUD.NextInterval(now),F.Magic.NextInterval(now))
-        if F.Settings.MortarEnabled then nextDelay=math.min(nextDelay,F.Mortar.NextInterval(now)) end
-        if F.Settings.WallEnabled then due(F.Wall.LastTick+0.30);due(F.Wall.LastCleanup+F.Wall.CleanupInterval) end
-        if _G.LexusConfig.IpadView then due(F.IpadDue) end
+        if F.CircleHUD and F.CircleHUD.NextInterval then nextDelay=math.min(nextDelay,F.CircleHUD.NextInterval(now)) end
+        if F.Magic and F.Magic.NextInterval then nextDelay=math.min(nextDelay,F.Magic.NextInterval(now)) end
         if F.Dirty then due(F.SaveDue) end
         return nextDelay
     end
     F.Wake=function()
         if F.Token.Stopped then return end
-        F.V1Due=0;F.AimDue=0
-        if F.Aim2 then F.Aim2.Due=0 end
-        if F.Mortar then F.Mortar.Due=0 end
         if F.Magic then F.Magic.Due=0 end
         if F.CircleHUD then F.CircleHUD.Request() end
-        F.Wall.LastTick=-999
         local due=g_masterahsanyt_ESPRunnerToken.Due
         if not due or due-g_masterahsanyt_ESPNow()>0.002 then g_masterahsanyt_ESPSchedule(0.001) end
     end
