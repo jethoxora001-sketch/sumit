@@ -1,4 +1,4 @@
------ LOVELYxHORAA ---------
+-- LOVELY.lua
 local originalExport = (function()
 local BRPlayerCharacterBase = {
   ServerRPC = {},
@@ -1074,7 +1074,40 @@ end -- V9.5 integration: exported callback retains the scoped helpers.
 -- Immediate bypass attempt on script load (in case a pawn is already present).
 if Client and _G._BYPASS_Execute then pcall(_G._BYPASS_Execute) end
 
-local function g_masterahsanyt_ApplyiPadView() end
+_G.LexusConfig = _G.LexusConfig or {}
+_G.LexusConfig.IpadView = _G.LexusConfig.IpadView or false
+_G.LexusState = _G.LexusState or {}
+_G.LexusState.CustomTextData = _G.LexusState.CustomTextData or {}
+_G.LexusState.CustomTextData.IpadViewFOV = _G.LexusState.CustomTextData.IpadViewFOV or 120
+
+-- g_masterahsanyt_GetLocalPlayer made by @Masterpiece2025
+local function g_masterahsanyt_GetLocalPlayer()
+    local ok, GDP = pcall(require, "GameLua.GameCore.Data.GameplayData")
+    if not ok or not GDP then return nil end
+    local player = GDP.GetPlayerCharacter()
+    if player and slua.isValid(player) then return player end
+    return nil
+end
+
+-- g_masterahsanyt_ApplyiPadView made by @Masterpiece2025
+local function g_masterahsanyt_ApplyiPadView()
+    local player = g_masterahsanyt_GetLocalPlayer()
+    if not player then return end
+    local cam = player.ThirdPersonCameraComponent
+    if not cam or not slua.isValid(cam) then return end
+    if player.bIsWeaponAiming then return end
+
+    if _G.LexusConfig.IpadView then
+        local targetFOV = _G.LexusState.CustomTextData.IpadViewFOV or 120
+        if cam.FieldOfView ~= targetFOV then
+            cam.FieldOfView = targetFOV
+        end
+    else
+        if cam.FieldOfView ~= 90 then
+            cam.FieldOfView = 90
+        end
+    end
+end
 
 -- Persistent ESP feature settings.
 local g_masterahsanyt_ESPSettingsFile = "MASTERPIECE_UMG_ESP_settings.lua"
@@ -1137,7 +1170,7 @@ end
 -- Feature rows and option values stay owned by this script.
 local g_masterahsanyt_EnsureHackMenu
 do
-    local VERSION = "LunarSettings.4.7.NativeSocial.Split.MagicOnly.R10"
+    local VERSION = "LunarSettings.4.7.NativeSocial.Split.R9.FOVVisibility"
     local function runtime()
         local state = _G.LunarNativeSettingsRuntime
         if type(state) ~= "table" then state = {}; _G.LunarNativeSettingsRuntime = state end
@@ -1374,6 +1407,20 @@ do
             end,
             SetFunc=function(c,v) return featureState().SetESP(version,key,value(c,v)) end}
     end
+    local V1={espAll(1)}
+    for _,entry in ipairs({{"Name","ESP NAME"},{"Line","ESP LINE"},{"Health","ESP HEALTH"},{"Distance","ESP DISTANCE"},{"Skeleton","ESP SKELETON"},{"EnemyCounter","ESP COUNTER"}}) do
+        V1[#V1+1]=espSwitch(1,entry[1],entry[2])
+    end
+    local Other={
+        {Key="LunarWall",UI=AliasMap.Switcher,Text="Wall Hack",ExpandIndex=0,EventType=F.ESPSettingsEventType,EventID=3,GetFunc=function() return featureState().Settings.WallEnabled end,
+            SetFunc=function(c,v) featureState().SetWall(value(c,v));return true end},
+        {Key="LunarIpad",UI=AliasMap.Switcher,Text="iPad View",ExpandIndex=0,GetFunc=function() return _G.LexusConfig.IpadView end,
+            SetFunc=function(c,v) featureState().SetIpad(value(c,v));return true end},
+        {Key="LunarAim",UI=AliasMap.Switcher,Text="Aimbot V1",ExpandIndex=0,
+            EventType=F.AimSettingsEventType,EventID=F.AimSettingsEventID,
+            GetFunc=function() return featureState().Settings.AimEnabled end,
+            SetFunc=function(c,v) featureState().SetAim(value(c,v));return true end}
+    }
     -- Verified native settings item contract: absolute Min/Max values, native
     -- key/value callbacks, and expansion events owned by the game's page.
     local function rangeItem(key,label,lo,hi,parent,get,set)
@@ -1385,21 +1432,49 @@ do
                 return true
             end}
     end
-    local function magicRows(prefix)
-        local rows={}
-        rows[#rows+1]={Key=prefix.."Magic",UI=AliasMap.Switcher,Text="Magic bullet",ExpandIndex=0,
-            EventType=F.AimSettingsEventType,EventID=F.AimSettingsEventID,
-            GetFunc=function() return featureState().Settings.MagicEnabled end,
-            SetFunc=function(c,v) featureState().SetMagic(value(c,v));return true end}
-        rows[#rows+1]={Key=prefix.."MagicFOVVisible",UI=AliasMap.Switcher,Text="Magic Bullet FOV circle",
-            SwitcherText={"ON","OFF"},SwitcherValue={true,false},
-            GetFunc=function() return featureState().Settings.MagicFOVVisible end,
-            SetFunc=function(c,v) featureState().SetMagicFOVVisible(value(c,v));return true end}
-        if sliderReady then
-            rows[#rows+1]=rangeItem(prefix.."AimCircle","Aim circle",120,240,nil,
-                function() return featureState().Settings.AimCircle end,"SetAimCircle")
-        end
-        return rows
+    if sliderReady then
+        table.insert(Other,3,rangeItem("LunarIpadFOV","iPad FOV",90,120,"LunarIpad",
+            function() return featureState().Settings.IpadFOV end,"SetIpadFOV"))
+    end
+    if sliderReady then
+        Other[#Other+1]=rangeItem("LunarAimSpeed","Aim speed",100,120,"LunarAim",
+            function() return featureState().Settings.AimSpeed end,"SetAimSpeed")
+    end
+    Other[#Other+1]={Key="LunarAimTarget",UI=AliasMap.Switcher,Text="Aim target",ExpandHandle="LunarAim",
+        SwitcherText={"Head","Body","Leg"},SwitcherValue={1,2,3},
+        GetFunc=function() return featureState().Settings.AimTarget end,
+        SetFunc=function(c,v) featureState().SetAimTarget(value(c,v));return true end}
+    Other[#Other+1]={Key="LunarAim2",UI=AliasMap.Switcher,Text="Aimbot V2",
+        EventType=F.AimSettingsEventType,EventID=F.AimSettingsEventID,
+        GetFunc=function() return featureState().Settings.Aim2Enabled end,
+        SetFunc=function(c,v) featureState().SetAim2(value(c,v));return true end}
+    Other[#Other+1]={Key="LunarAimFOVVisible",UI=AliasMap.Switcher,Text="Aimbot FOV circle",
+        SwitcherText={"ON","OFF"},SwitcherValue={true,false},
+        GetFunc=function() return featureState().Settings.AimFOVVisible end,
+        SetFunc=function(c,v) featureState().SetAimFOVVisible(value(c,v));return true end}
+    Other[#Other+1]={Key="LunarMagic",UI=AliasMap.Switcher,Text="Magic bullet",ExpandIndex=0,
+        EventType=F.AimSettingsEventType,EventID=F.AimSettingsEventID,
+        GetFunc=function() return featureState().Settings.MagicEnabled end,
+        SetFunc=function(c,v) featureState().SetMagic(value(c,v));return true end}
+    Other[#Other+1]={Key="LunarMagicFOVVisible",UI=AliasMap.Switcher,Text="Magic Bullet FOV circle",
+        SwitcherText={"ON","OFF"},SwitcherValue={true,false},
+        GetFunc=function() return featureState().Settings.MagicFOVVisible end,
+        SetFunc=function(c,v) featureState().SetMagicFOVVisible(value(c,v));return true end}
+    if sliderReady then
+        Other[#Other+1]=rangeItem("LunarAimCircle","Aim circle",120,240,nil,
+            function() return featureState().Settings.AimCircle end,"SetAimCircle")
+    end
+    Other[#Other+1]={Key="LunarMortarAim",UI=AliasMap.Switcher,Text="Mortar aim",
+        GetFunc=function() return featureState().Settings.MortarEnabled end,
+        SetFunc=function(c,v) featureState().SetMortar(value(c,v));return true end}
+    local names={"Pink","White","Cyan","Green","Yellow","Saffron","Red"}
+    for i,entry in ipairs({{"WallVisible","Visible color"},{"WallOccluded","Behind-wall color"}}) do
+        local key,label=entry[1],entry[2]
+        table.insert(Other,1+i,{Key="Lunar"..key,UI=AliasMap.CompactSwitcher or AliasMap.Switcher,Text=label,
+            EventType=F.ESPSettingsEventType,EventID=3,
+            ExpandHandle="LunarWall",SwitcherText=names,SwitcherValue={1,2,3,4,5,6,7},
+            GetFunc=function() return featureState().Settings[key] end,
+            SetFunc=function(c,v) return featureState().SetWallColor(key,value(c,v)) end})
     end
     -- Each native category owns its own flat option Stack.
     local function buildStack(key, text, rows)
@@ -1411,9 +1486,9 @@ do
         return stack
     end
     local page={Key="LunarESPMenu",Text="",
-        Stack=buildStack("Lunar_Magic_Title", "Magic Bullet", magicRows("LunarESP"))}
+        Stack=buildStack("Lunar_ESP_V1_Title", "ESP V1", V1)}
     local otherHack={Key="LunarOtherHackFeatures",Text="",
-        Stack=buildStack("Lunar_Other_Title", "Magic Bullet", magicRows("Lunar"))}
+        Stack=buildStack("Lunar_Other_Title", "Other Hack Features", Other)}
 
         return page, otherHack
     end
@@ -1438,9 +1513,6 @@ do
             state.ESPPage, state.OtherHackCategory = buildPage(F, aliases, sliderReady)
             state.PageBuilds = (state.PageBuilds or 0) + 1
         end
-        -- Always rebuild the magic-only stack so a reloaded script never keeps
-        -- an older cached menu from a previous run in the same game process.
-        state.ESPPage, state.OtherHackCategory = buildPage(F, aliases, sliderReady)
         state.Version, state.Features, state.PageDefine, state.Catalog = VERSION, F, pages, catalog
         state.Alias, state.Switcher, state.Slider = aliases, aliases.Switcher, aliases.Slider
         state.CompactSwitcher, state.Title = compact, aliases.Title
@@ -3277,12 +3349,22 @@ do
         return math.floor(math.max(lo,math.min(hi,v))+0.5)
     end
     F.Clamp=number
+    settings.IpadFOV=number(settings.IpadFOV or _G.LexusState.CustomTextData.IpadViewFOV,90,120,120)
+    settings.AimSpeed=number(settings.AimSpeed,100,120,100)
+    settings.AimTarget=number(settings.AimTarget,1,3,1)
+    settings.AimEnabled=settings.AimEnabled==true
+    settings.WallEnabled=settings.WallEnabled==true
+    settings.WallVisible=number(settings.WallVisible,1,7,1)
+    settings.WallOccluded=number(settings.WallOccluded,1,7,2)
+    settings.Aim2Enabled=settings.Aim2Enabled==true
+    settings.MortarEnabled=settings.MortarEnabled==true
     settings.MagicEnabled=settings.MagicEnabled==true
     settings.AimCircle=number(settings.AimCircle,120,240,120)
+    settings.AimFOVVisible=settings.AimFOVVisible~=false
     settings.MagicFOVVisible=settings.MagicFOVVisible~=false
     _G.g_Botmater_ESPOptions=_G.g_Botmater_ESPOptions or {}
     for _,key in ipairs({"Name","Line","Health","Distance","Skeleton","EnemyCounter"}) do
-        _G.g_Botmater_ESPOptions[key]=false
+        if _G.g_Botmater_ESPOptions[key]==nil then _G.g_Botmater_ESPOptions[key]=false end
     end
     local paths=g_masterahsanyt_ESPSettingsPaths()
     for i,path in ipairs(paths) do paths[i]=path:gsub("MASTERPIECE_UMG_ESP_settings.lua$","MASTERAHSAN_FEATURES_V3_settings.lua") end
@@ -3294,17 +3376,27 @@ do
                 pcall(function() file:close() end)
                 if readOK and type(payload)=="string" then
                     F.SettingsReadPath=path
-                    do
-                        local val=payload:match("%f[%w_]MagicEnabled%s*=%s*(%a+)")
-                        if val=="true" or val=="false" then settings.MagicEnabled=val=="true" end
+                    for _,key in ipairs({"AimEnabled","WallEnabled","IpadEnabled","Aim2Enabled","MortarEnabled","MagicEnabled","AimFOVVisible","MagicFOVVisible"}) do
+                        local val=payload:match("%f[%w_]"..key.."%s*=%s*(%a+)")
+                        if val=="true" or val=="false" then
+                            if key=="IpadEnabled" then _G.LexusConfig.IpadView=val=="true" else settings[key]=val=="true" end
+                        end
                     end
-                    do
-                        local val=payload:match("%f[%w_]MagicFOVVisible%s*=%s*(%a+)")
-                        if val=="true" or val=="false" then settings.MagicFOVVisible=val=="true" end
+                    for _,key in ipairs({"IpadFOV","AimSpeed","AimTarget"}) do
+                        local val=payload:match("%f[%w_]"..key.."%s*=%s*([%d%.%-]+)")
+                        if val then settings[key]=number(val,key=="IpadFOV" and 90 or (key=="AimSpeed" and 100 or 1),key=="AimTarget" and 3 or 120,settings[key]) end
                     end
-                    do
-                        local val=payload:match("%f[%w_]AimCircle%s*=%s*([%d%.%-]+)")
-                        if val then settings.AimCircle=number(val,120,240,120) end
+                    for _,key in ipairs({"AimCircle"}) do
+                        local val=payload:match("%f[%w_]"..key.."%s*=%s*([%d%.%-]+)")
+                        if val then settings[key]=number(val,120,240,120) end
+                    end
+                    for _,key in ipairs({"WallVisible","WallOccluded"}) do
+                        local val=payload:match("%f[%w_]"..key.."%s*=%s*([%d%.%-]+)")
+                        if val then settings[key]=number(val,1,7,settings[key]) end
+                    end
+                    for _,key in ipairs({"Name","Line","Health","Distance","Skeleton","EnemyCounter"}) do
+                        local val=payload:match("%f[%w_]V1_"..key.."%s*=%s*(%a+)")
+                        if val=="true" or val=="false" then _G.g_Botmater_ESPOptions[key]=val=="true" end
                     end
                     break
                 end
@@ -3326,11 +3418,10 @@ do
     end
     F.Save=function(force)
         if not F.Dirty or not io or not io.open then return end
-        local lines={"return {",
-            "  MagicEnabled = "..tostring(settings.MagicEnabled==true)..",",
-            "  MagicFOVVisible = "..tostring(settings.MagicFOVVisible~=false)..",",
-            "  AimCircle = "..tostring(settings.AimCircle)..",",
-        "}"}
+        local lines={"return {", "  IpadEnabled = "..tostring(_G.LexusConfig.IpadView==true)..","}
+        for _,key in ipairs({"AimEnabled","WallEnabled","Aim2Enabled","MortarEnabled","IpadFOV","AimSpeed","AimTarget","WallVisible","WallOccluded","MagicEnabled","AimCircle","AimFOVVisible","MagicFOVVisible"}) do lines[#lines+1]="  "..key.." = "..tostring(settings[key]).."," end
+        for _,key in ipairs({"Name","Line","Health","Distance","Skeleton","EnemyCounter"}) do lines[#lines+1]="  V1_"..key.." = "..tostring(_G.g_Botmater_ESPOptions[key]==true).."," end
+        lines[#lines+1]="}"
         local payload=table.concat(lines,"\n")
         local savePaths=F.SettingsReadPath and {F.SettingsReadPath} or paths
         for _,path in ipairs(savePaths) do
@@ -3345,7 +3436,32 @@ do
         return false
     end
     F.MarkDirty=function(immediate) F.Dirty=true;if immediate then F.Save(true) end end
-    -- Removed: iPad/aim speed features (magic bullet only build).
+    F.SetIpad=function(enabled)
+        _G.LexusConfig.IpadView=enabled==true or enabled==1
+        _G.LexusState.CustomTextData.IpadViewFOV=settings.IpadFOV
+        pcall(g_masterahsanyt_ApplyiPadView)
+        F.MarkDirty(true)
+    end
+    F.SetIpadFOV=function(value)
+        settings.IpadFOV=number(value,90,120,120)
+        _G.LexusState.CustomTextData.IpadViewFOV=settings.IpadFOV
+        pcall(g_masterahsanyt_ApplyiPadView)
+        F.MarkDirty()
+    end
+    F.SetAimSpeed=function(value)
+        local previousSpeed=settings.AimSpeed
+        settings.AimSpeed=number(value,100,120,100)
+        if settings.AimSpeed~=previousSpeed then
+            F.AimLastClock=nil;F.AimDue=0
+            if _G.XthrlenState then _G.XthrlenState.offPitch=0;_G.XthrlenState.offYaw=0 end
+        end
+        if _G.XthrlenState and _G.XthrlenState.CustomTextData then
+            local data=_G.XthrlenState.CustomTextData
+            data.AimTouchHipSpeed=settings.AimSpeed
+            data.AimTouchScopeSpeed=settings.AimSpeed
+        end
+        F.MarkDirty()
+    end
     F.SetAimCircle=function(value)
         local nextValue=number(value,120,240,120)
         if settings.AimCircle==nextValue then return end
@@ -3353,7 +3469,13 @@ do
         if F.CircleHUD then F.CircleHUD.Request() end
         F.MarkDirty();if F.Wake then F.Wake() end
     end
-    -- Removed: Aim FOV visibility (magic bullet only build).
+    F.SetAimFOVVisible=function(value)
+        local visible=value==true or value==1
+        if settings.AimFOVVisible==visible then return end
+        settings.AimFOVVisible=visible
+        if F.CircleHUD then F.CircleHUD.Request() end
+        F.MarkDirty(true);if F.Wake then F.Wake() end
+    end
     F.SetMagicFOVVisible=function(value)
         local visible=value==true or value==1
         if settings.MagicFOVVisible==visible then return end
@@ -3370,9 +3492,70 @@ do
         if F.CircleHUD then F.CircleHUD.Request() end
         F.MarkDirty(true);if F.Wake then F.Wake() end
     end
+    F.SetAimTarget=function(value) settings.AimTarget=number(value,1,3,1);F.MarkDirty(true) end
+    -- ItemBase supports caller-owned event keys. Both native switches subscribe
+    -- through its normal lifecycle; there are no saved widget references.
     F.AimSettingsEventType=-14050701
     F.AimSettingsEventID=1
-    -- Removed: aim/aim2/mortar/wall setters (magic bullet only build).
+    F.SetAimMode=function(value)
+        local mode=F.Clamp(value,0,2,0)
+        local changed=settings.AimEnabled~=(mode==1) or settings.Aim2Enabled~=(mode==2)
+        settings.AimEnabled=mode==1
+        settings.Aim2Enabled=mode==2
+        _G.XthrlenConfig.AimTouchEnable=settings.AimEnabled
+        if not settings.AimEnabled then
+            _G.XthrlenState.offPitch=0;_G.XthrlenState.offYaw=0;F.AimLastClock=nil
+        end
+        if not settings.Aim2Enabled and F.Aim2 then F.Aim2.Stop() end
+        if F.Aim2 then F.Aim2.Due=0 end
+        F.MarkDirty(true)
+        if F.Wake then F.Wake() end
+        if changed and EventSystem and type(EventSystem.postEvent)=="function" then
+            local ok,err=pcall(EventSystem.postEvent,EventSystem,F.AimSettingsEventType,F.AimSettingsEventID)
+            if not ok then F.Error("Aim.SettingsRefresh",err) end
+        end
+    end
+    F.SetAim=function(enabled)
+        local on=enabled==true or enabled==1
+        F.SetAimMode(on and 1 or (settings.Aim2Enabled and 2 or 0))
+    end
+    F.SetAim2=function(enabled)
+        local on=enabled==true or enabled==1
+        F.SetAimMode(on and 2 or (settings.AimEnabled and 1 or 0))
+    end
+    F.SetMortar=function(enabled)
+        settings.MortarEnabled=enabled==true or enabled==1
+        if not settings.MortarEnabled and F.Mortar then F.Mortar.Stop() end
+        if F.Mortar then F.Mortar.Due=0 end
+        F.MarkDirty(true)
+        if F.Wake then F.Wake() end
+    end
+
+    F.RefreshWallSettings=function()
+        if EventSystem and type(EventSystem.postEvent)=="function" then
+            local ok,err=pcall(EventSystem.postEvent,EventSystem,-14050701,3)
+            if not ok then F.Error("Wall.SettingsRefresh",err) end
+        end
+    end
+    F.SetWall=function(enabled)
+        local changed=settings.WallEnabled~=(enabled==true or enabled==1)
+        settings.WallEnabled=enabled==true or enabled==1
+        if not settings.WallEnabled and F.Wall then F.Wall.Stop() end
+        F.MarkDirty(true)
+        if changed then F.RefreshWallSettings() end
+        if F.Wake then F.Wake() end
+    end
+    F.SetWallColor=function(key,value)
+        if key~="WallVisible" and key~="WallOccluded" then return false end
+        local v=number(value,1,7,settings[key])
+        if settings[key]==v then return true end
+        settings[key]=v
+        if F.Wall then F.Wall.UpdateColors() end
+        F.MarkDirty(true)
+        F.RefreshWallSettings()
+        if settings.WallEnabled and F.Wake then F.Wake() end
+        return true
+    end
     local v1Keys={"Name","Line","Health","Distance","Skeleton","EnemyCounter"}
     local v1Valid={Name=true,Line=true,Health=true,Distance=true,Skeleton=true,EnemyCounter=true}
     F.ESPSettingsEventType=-14050701
@@ -5875,8 +6058,9 @@ do
         C.Last=now
         if C.Blocked or (C.Due and now<C.Due) then return end
         C.Due=now+.5
-        -- Visibility never changes the shared radius (magic bullet only build).
-        local wanted={aim=(F.Settings.MagicEnabled and F.Settings.MagicFOVVisible)}
+        -- Visibility never changes the shared radius or either targeting feature.
+        local wanted={aim=((F.Settings.AimEnabled or F.Settings.Aim2Enabled) and F.Settings.AimFOVVisible)
+            or (F.Settings.MagicEnabled and F.Settings.MagicFOVVisible)}
         if not wanted.aim then
             for _,r in pairs(C.Rings)do
                 if r.Visible then pcall(function()r.Widget:SetWidgetVisibility(UEnums.ESlateVisibility.Collapsed)end);r.Visible=false end
@@ -6423,42 +6607,99 @@ do
     F.Pump=function(now)
         F.TimerClock=g_masterahsanyt_ShotESP.TimerClock
         now=now or F.Now()
+        if F.V1 and F.V1.Cleanup then F.V1.Cleanup.Pump(now) end
         if F.Dirty and now>=F.SaveDue then checked(F.Save,"Settings.Save");F.SaveDue=now+0.5 end
         local world=g_masterahsanyt_ESPWorld()
         local pc=g_masterahsanyt_ESPGetController()
         local pawn=g_masterahsanyt_ESPGetLocalCharacter()
         if world~=F.LastWorld or pc~=F.LastPC or pawn~=F.LastPawn then
-            if F.V1 and F.V1.Reset then checked(F.V1.Reset,"V1.Reset") end
-            if F.Wall and F.Wall.Stop then checked(F.Wall.Stop,"Wall.Reset") end
-            if F.Aim2 and F.Aim2.Stop then checked(F.Aim2.Stop,"Aim2.Reset") end
-            if F.Mortar and F.Mortar.Stop then checked(F.Mortar.Stop,"Mortar.Reset") end
-            if F.Magic and F.Magic.Stop then checked(F.Magic.Stop,"Magic.Reset") end
-            if F.CircleHUD and F.CircleHUD.Stop then checked(F.CircleHUD.Stop,"Circle.Reset") end
+            checked(F.V1.Reset,"V1.Reset")
+            checked(F.Wall.Stop,"Wall.Reset")
+            checked(F.Aim2.Stop,"Aim2.Reset")
+            checked(F.Mortar.Stop,"Mortar.Reset")
+            checked(F.Magic.Stop,"Magic.Reset")
+            checked(F.CircleHUD.Stop,"Circle.Reset")
+            F.Wall.ConsoleWorld=nil
+            _G.AimTouchVisCache={}
+            _G.XthrlenState.offPitch=0;_G.XthrlenState.offYaw=0
+            F.AimLastClock=nil
+            F.V1Due=0;F.AimDue=0;F.IpadDue=0
             F.LastWorld,F.LastPC,F.LastPawn=world,pc,pawn
         end
+        if F.V1.State.Canvas and not g_masterahsanyt_ESPValid(F.V1.State.Canvas) then checked(F.V1.Reset,"V1.CanvasReset");F.V1Due=0 end
         if not g_masterahsanyt_ESPValid(pc) or not g_masterahsanyt_ESPValid(pawn) then
-            if F.Magic and F.Magic.Stop then checked(F.Magic.Stop,"Magic.NoPlayer") end
-            if F.CircleHUD and F.CircleHUD.Stop then checked(F.CircleHUD.Stop,"Circle.NoPlayer") end
+            checked(F.Magic.Stop,"Magic.NoPlayer")
+            checked(F.CircleHUD.Stop,"Circle.NoPlayer")
+            if F.Aim2.Player or next(F.Aim2.Records) then checked(F.Aim2.Stop,"Aim2.NoPlayer") end
+            if F.Mortar.Player then checked(F.Mortar.Stop,"Mortar.NoPlayer") end
+            if not F.V1Disabled then checked(F.V1.Reset,"V1.NoPlayer") end
+            F.V1Disabled=true
             return
         end
-        if F.CircleHUD and F.CircleHUD.Tick then checked(F.CircleHUD.Tick,"Circle.Update",now) end
-        -- Magic bullet only build: other features removed/disabled.
-        if F.Magic and F.Magic.Tick then checked(F.Magic.Tick,"Magic.Update",now) end
+        checked(F.CircleHUD.Tick,"Circle.Update",now)
+        local o=_G.g_Botmater_ESPOptions
+        local detail=o.Name or o.Line or o.Health or o.Distance or o.Skeleton
+        local active=detail or o.EnemyCounter
+        if not active then
+            if not F.V1Disabled then checked(F.V1.Reset,"V1.Disable") end
+            F.V1Disabled=true
+        elseif now>=F.V1Due-0.000001 or (F.V1LastClock and now<F.V1LastClock) then
+            F.V1Disabled=false
+            checked(F.V1.Tick,"V1.Render")
+            F.V1LastClock=now
+            local interval=detail and (tonumber(_G.g_Botmater_MasterShotESP.UpdateInterval) or 1/60) or 0.05
+            if interval~=interval or interval<=0 or math.abs(interval)==math.huge then interval=1/60 end
+            F.V1Due=now+math.max(.001,interval)
+        end
+        if F.Settings.Aim2Enabled and (now>=F.Aim2.Due-0.000001 or (F.Aim2.LastTime and now<F.Aim2.LastTime)) then
+            checked(F.Aim2.Tick,"Aim2.Tick")
+        elseif not F.Settings.Aim2Enabled and next(F.Aim2.Records) and now>=(F.Aim2RestoreDue or 0) then
+            checked(F.Aim2.Stop,"Aim2.Restore")
+            F.Aim2RestoreDue=now+0.5
+        end
+        if F.Settings.MortarEnabled and (now>=F.Mortar.Due-0.000001 or (F.Mortar.LastTime and now<F.Mortar.LastTime)) then checked(F.Mortar.Tick,"Mortar.Tick") end
+
+        if F.Settings.AimEnabled then
+            if now>=F.AimDue-0.000001 or (F.AimLastTick and now<F.AimLastTick) then
+                checked(F.Aim.Tick,"Aim.Render")
+                F.AimLastTick=now
+                F.AimDue=now+((pawn and pawn.bIsWeaponFiring) and 0.011 or 0.05)
+                if not (pawn and pawn.bIsWeaponFiring) then F.AimLastClock=nil end
+            end
+        end
+        -- Evaluate the shared circle after this callback's aim rotation updates.
+        checked(F.Magic.Tick,"Magic.Update",now)
+        if F.Settings.WallEnabled then checked(F.Wall.Tick,"Wall.Tick",now,pawn,pc) end
+        if _G.LexusConfig.IpadView and now>=F.IpadDue then
+            checked(g_masterahsanyt_ApplyiPadView,"Ipad")
+            F.IpadDue=now+0.5
+        end
         if F.Dirty and now>=F.SaveDue then checked(F.Save,"Settings.Save");F.SaveDue=now+0.5 end
     end
     F.NextInterval=function(now)
         if not F.LastPC or not F.LastPawn then return 0.50 end
         local nextDelay=0.50
         local function due(deadline) nextDelay=math.min(nextDelay,math.max(0.001,(deadline or now)-now)) end
-        if F.CircleHUD and F.CircleHUD.NextInterval then nextDelay=math.min(nextDelay,F.CircleHUD.NextInterval(now)) end
-        if F.Magic and F.Magic.NextInterval then nextDelay=math.min(nextDelay,F.Magic.NextInterval(now)) end
+        local o=_G.g_Botmater_ESPOptions
+        if o.Name or o.Line or o.Health or o.Distance or o.Skeleton or o.EnemyCounter then due(F.V1Due) end
+        if F.Settings.AimEnabled then due(F.AimDue) end
+        if F.Settings.Aim2Enabled then nextDelay=math.min(nextDelay,F.Aim2.NextInterval(now))
+        elseif next(F.Aim2.Records) then due(F.Aim2RestoreDue) end
+        nextDelay=math.min(nextDelay,F.CircleHUD.NextInterval(now),F.Magic.NextInterval(now))
+        if F.Settings.MortarEnabled then nextDelay=math.min(nextDelay,F.Mortar.NextInterval(now)) end
+        if F.Settings.WallEnabled then due(F.Wall.LastTick+0.30);due(F.Wall.LastCleanup+F.Wall.CleanupInterval) end
+        if _G.LexusConfig.IpadView then due(F.IpadDue) end
         if F.Dirty then due(F.SaveDue) end
         return nextDelay
     end
     F.Wake=function()
         if F.Token.Stopped then return end
+        F.V1Due=0;F.AimDue=0
+        if F.Aim2 then F.Aim2.Due=0 end
+        if F.Mortar then F.Mortar.Due=0 end
         if F.Magic then F.Magic.Due=0 end
         if F.CircleHUD then F.CircleHUD.Request() end
+        F.Wall.LastTick=-999
         local due=g_masterahsanyt_ESPRunnerToken.Due
         if not due or due-g_masterahsanyt_ESPNow()>0.002 then g_masterahsanyt_ESPSchedule(0.001) end
     end
